@@ -32,11 +32,11 @@ RUN git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFm
         --disable-everything --disable-programs --enable-ffmpeg \
         --disable-doc --disable-debug --disable-postproc --disable-swscale \
         --enable-protocol=file,pipe,http,https,tls,tcp,httpproxy,hls,crypto,data \
-        --enable-demuxer=aac,mp3,flac,ogg,wav,mov,matroska,flv,mpegts,hls,ape,asf,aiff,w64,wv,ac3,eac3,dts,amr,s16le,data \
+        --enable-demuxer=aac,mp3,flac,ogg,wav,mov,matroska,flv,mpegts,hls,ape,asf,aiff,w64,wv,ac3,eac3,dts,amr,pcm_s16le,data \
         --enable-decoder=aac,aac_latm,alac,mp1,mp1float,mp2,mp2float,mp3,mp3float,flac,vorbis,opus,wavpack,ape,wmav1,wmav2,wmapro,ac3,eac3,dca,amrnb,amrwb,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_u8,pcm_alaw,pcm_mulaw \
         --enable-parser=aac,aac_latm,mpegaudio,flac,opus,vorbis,ac3,dca \
         --enable-encoder=libmp3lame,pcm_s16le \
-        --enable-muxer=mp3,s16le,wav,null \
+        --enable-muxer=mp3,pcm_s16le,wav,null \
         --enable-indev=lavfi \
         --enable-filter=abuffer,abuffersink,aformat,anull,aresample,atrim,sine,anullsrc,volume \
         --enable-swresample \
