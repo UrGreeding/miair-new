@@ -109,8 +109,14 @@ async def main() -> int:
             await asyncio.sleep(0.04)
 
     # 1. 正常滑动 -> 首段 2 秒应该被推出去
+    # 慢机器（.10 的 ARM）上编码器起步要好几秒，固定等 4 秒会偶尔还没推出首段；
+    # 一直按实时喂，直到首段推出去（最多 15 秒），再多喂 1 秒让状态稳定
     await feed_for(4.0)
-    await asyncio.sleep(0.4)
+    for _ in range(11):
+        if fake.plays:
+            break
+        await feed_for(1.0)
+    await feed_for(1.0)
     print("首段推送:", [u.rsplit("/", 1)[-1] for u in fake.plays])
     check("首段已下发", len(fake.plays) >= 1, f"{len(fake.plays)} 段")
     check("首段是短段", "00000.mp3" in (fake.plays[0].rsplit("/", 1)[-1] if fake.plays else ""))

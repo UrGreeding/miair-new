@@ -192,6 +192,13 @@ async def wait_for(pred, timeout: float = 8.0, tick: float = 0.05):
     return False
 
 
+async def warm_up(fake, seconds: float) -> None:
+    """起播后先等一会儿：至少 seconds 秒，且等到首段推出去、音箱在放（最多再等 12 秒）。
+    慢机器（.10 的 ARM）上编码器起步要好几秒，只固定等 4 秒会偶尔还没推出首段。"""
+    await asyncio.sleep(seconds)
+    await wait_for(lambda: len(fake.plays) >= 1 and fake.playing, timeout=12)
+
+
 async def teardown(cfg, server, fake, sess):
     import shutil
 
@@ -212,7 +219,7 @@ async def case_resume() -> bool:
         ok = ok and bool(cond)
 
     feeder = start_feed(sess)
-    await asyncio.sleep(4.0)
+    await warm_up(fake, 4.0)
     check("首段已下发", len(fake.plays) >= 1, f"{len(fake.plays)} 段")
     check("音箱在放", fake.playing)
 
@@ -259,7 +266,7 @@ async def case_retry() -> bool:
         ok = ok and bool(cond)
 
     feeder = start_feed(sess)
-    await asyncio.sleep(4.0)
+    await warm_up(fake, 4.0)
     fake.interrupt()
     await wait_for(lambda: sess.status()["interrupting"], timeout=5)
     plays_before = len(fake.plays)
@@ -292,7 +299,7 @@ async def case_giveup() -> bool:
         ok = ok and bool(cond)
 
     feeder = start_feed(sess)
-    await asyncio.sleep(4.0)
+    await warm_up(fake, 4.0)
     fake.interrupt()
     await wait_for(lambda: sess.status()["interrupting"], timeout=5)
     plays_before = len(fake.plays)
@@ -321,7 +328,7 @@ async def case_user_pause() -> bool:
         ok = ok and bool(cond)
 
     feeder = start_feed(sess)
-    await asyncio.sleep(4.0)
+    await warm_up(fake, 4.0)
     await sess.pause(reason="网页手动暂停")
     check("已暂停", sess.status()["paused"])
     # 用户暂停后 AirPlay 送的是静音：换成静音源再观察
@@ -351,7 +358,7 @@ async def case_single_blip() -> bool:
         ok = ok and bool(cond)
 
     feeder = start_feed(sess)
-    await asyncio.sleep(4.0)
+    await warm_up(fake, 4.0)
 
     # 闪一下：音箱报没在播一次，随后立刻又说在放
     orig = fake.status
@@ -388,7 +395,7 @@ async def case_dlna_gate() -> bool:
 
     sess.kind = "dlna"
     feeder = start_feed(sess)
-    await asyncio.sleep(3.0)
+    await warm_up(fake, 3.0)
     check("DLNA 会话已在推", len(fake.plays) >= 1, f"{len(fake.plays)}")
 
     fake.interrupt()

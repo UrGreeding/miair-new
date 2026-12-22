@@ -149,7 +149,11 @@ async def main() -> int:
             spk = Speaker(xiaomi, http)
             print("[1] SetAVTransportURI + Play")
             await ren.set_uri(str(media))
-            await asyncio.sleep(0.3)
+            # 时长是后台用 ffmpeg 探的，慢机器上 0.3 秒不一定够：等到探出来（最多 10 秒）
+            for _ in range(100):
+                if ren.duration > 0:
+                    break
+                await asyncio.sleep(0.1)
             check("探到时长约 30s", 28.0 < ren.duration < 32.0, f"{ren.duration:.1f}s")
             await ren.play()
             check("状态是 PLAYING", ren.state == PLAYING)
