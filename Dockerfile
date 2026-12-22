@@ -56,8 +56,9 @@ RUN mkdir -p /data
 VOLUME ["/data"]
 EXPOSE 8090 8091 8200/udp 8200 1900/udp
 
+# 端口跟着 MIAIR_PORT 走（以前写死 8090，改了端口容器就一直显示 unhealthy）
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s \
-    CMD python -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=3).read()" || exit 1
+    CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:%s/api/health' % (os.environ.get('MIAIR_PORT') or '8090'), timeout=3).read()" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["python", "-m", "app.main"]

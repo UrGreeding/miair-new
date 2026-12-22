@@ -98,6 +98,26 @@ def main() -> int:
     rec._note_exit(SimpleNamespace(returncode=0))
     check("跑满一分钟后退避清零", rec._restarts == 0, str(rec._restarts))
 
+    # ---- 端口起点可配置（MIAIR_AIRPLAY_PORT_BASE），每台音箱依次往上 ----
+    from app.config import Config
+    from app.sources.airplay import AirPlayManager
+
+    os = __import__("os")
+    old = os.environ.pop("MIAIR_AIRPLAY_PORT_BASE", None)
+    try:
+        check("没配时起点仍是 7100", Config().airplay_port_base == 7100, str(Config().airplay_port_base))
+        os.environ["MIAIR_AIRPLAY_PORT_BASE"] = "5010"
+        mgr = AirPlayManager(Config(), object(), object())
+        first = mgr._alloc_port()
+        mgr._receivers["a"] = SimpleNamespace(port=first)
+        second = mgr._alloc_port()
+        check("配了起点就从起点分配", first == 5010, str(first))
+        check("第二台音箱用下一个端口", second == 5011, str(second))
+    finally:
+        os.environ.pop("MIAIR_AIRPLAY_PORT_BASE", None)
+        if old is not None:
+            os.environ["MIAIR_AIRPLAY_PORT_BASE"] = old
+
     shutil.rmtree(tmp, ignore_errors=True)
     print("\n" + "=" * 42)
     if FAIL:

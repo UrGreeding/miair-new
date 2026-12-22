@@ -140,6 +140,9 @@ class FileStreamServer:
                     await resp.write(data)
                     sent += len(data)
             await resp.write_eof()
-        except (ConnectionResetError, asyncio.CancelledError):
+        except (ConnectionError, asyncio.CancelledError):
+            # 音箱拉到一半就断开很常见（先探一下文件头、换 Range 重拉、被停掉）。
+            # aiohttp 报的是 ConnectionError("Connection lost")，不是 ConnectionResetError，
+            # 以前只接后者，每断一次就往日志里打一整段 ERROR
             pass
         return resp

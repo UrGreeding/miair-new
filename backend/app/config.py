@@ -54,6 +54,8 @@ class Config:
 
     # AirPlay 接收：shairport-sync 可执行文件，留空则关闭
     shairport_bin: str = field(default_factory=lambda: _str("MIAIR_SHAIRPORT_BIN", "shairport-sync"))
+    # 每台音箱一个 shairport-sync，各占一个 TCP 端口，从这里往上依次分配
+    airplay_port_base: int = field(default_factory=lambda: _int("MIAIR_AIRPLAY_PORT_BASE", 7100))
     airplay_enabled: bool = field(default_factory=lambda: _str("MIAIR_AIRPLAY", "1") not in ("0", "false", "no"))
 
     # DLNA DMR：SSDP 发现 + SOAP AVTransport。两个端口都要让控制点（手机/电脑）能访问。

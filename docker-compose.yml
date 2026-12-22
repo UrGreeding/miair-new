@@ -75,6 +75,7 @@ services:
       # ---------- 接收端 ----------
       MIAIR_AIRPLAY: ${MIAIR_AIRPLAY:-1}
       MIAIR_SHAIRPORT_BIN: ${MIAIR_SHAIRPORT_BIN:-shairport-sync}
+      MIAIR_AIRPLAY_PORT_BASE: ${MIAIR_AIRPLAY_PORT_BASE:-7100}  # 每台音箱一个 TCP 端口，从这里往上分配
       MIAIR_DLNA: ${MIAIR_DLNA:-1}
       MIAIR_DLNA_NAME_SUFFIX: ${MIAIR_DLNA_NAME_SUFFIX:-}  # 控制点里显示的名字后缀
       MIAIR_MDNS: ${MIAIR_MDNS:-1}                          # 容器内起 dbus+avahi（AirPlay 广播要它）；宿主已跑 avahi 见下面 volumes 的说明

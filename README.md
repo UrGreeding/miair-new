@@ -172,6 +172,7 @@ Docker 的 bridge 默认不转发组播，也不做 mDNS 反射，所以 Linux /
 | `MIAIR_INTERRUPT_MAX_WAIT` | `180` | 总等待上限，超了就停手保持暂停 |
 | `MIAIR_AIRPLAY` | `1` | 是否启用 AirPlay 接收 |
 | `MIAIR_SHAIRPORT_BIN` | `shairport-sync` | shairport-sync 可执行文件路径 |
+| `MIAIR_AIRPLAY_PORT_BASE` | `7100` | AirPlay 接收端口起点，每台音箱一个 TCP 端口依次往上分配；收音频的 UDP 端口用 `data/shairport.args` 传 `-c` 配置文件里的 `udp_port_base` 改 |
 | `MIAIR_DLNA` | `1` | 是否启用 DLNA DMR |
 | `MIAIR_DLNA_NAME_SUFFIX` | 空 | DLNA 名字后缀。留空 = 与 AirPlay 同名（MA 里合成一台）；填 `DLNA` = 名字变成「客厅音响 DLNA」并且**换新 UDN**，控制点里是独立的一台 |
 | `MIAIR_MDNS` | `1` | 容器内起 dbus + avahi（AirPlay 广播依赖）。宿主已跑 avahi 时，把 `/run/dbus` 挂进容器让它复用宿主的 avahi，或 `BUILD_SHAIRPORT=1` 用镜像内置 mDNS |

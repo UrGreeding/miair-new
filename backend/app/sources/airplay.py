@@ -303,7 +303,7 @@ class AirPlayManager:
         self.sessions = sessions
         self.xiaomi = xiaomi
         self._receivers: dict[str, AirPlayReceiver] = {}
-        self._next_port = 7100
+        self._next_port = cfg.airplay_port_base
 
     def _alloc_port(self) -> int:
         used = {r.port for r in self._receivers.values()}

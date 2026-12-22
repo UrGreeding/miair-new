@@ -41,6 +41,7 @@ log = logging.getLogger("miair.session")
 SILENCE_RATIO = 0.995     # 一个 PCM 包里 99.5% 以上是 0 字节就算静音
 WATCH_INTERVAL = 0.4      # 看门狗轮询间隔
 NATIVE_VERIFY_DELAY = 0.35  # 下发暂停/播放后等多久再问音箱「你到底动没动」
+MEDIA_END_GRACE = 3.0     # 测试音 / 直链放完后再等几秒才收尾（音箱缓冲、起播慢一点也不会被掐掉）
 
 
 def detect_host() -> str:
@@ -94,6 +95,7 @@ class StreamSession:
         self._resume_seq = 0
         self._resume_task: asyncio.Task | None = None
         self._watch_task: asyncio.Task | None = None
+        self._media_task: asyncio.Task | None = None
 
         # 被打断后续播（小爱播报 / 整点报时 / 闹钟抢走播放器）
         self._speaker_task: asyncio.Task | None = None
@@ -595,7 +597,29 @@ class StreamSession:
         self.pusher.start()
         self.pusher.enqueue(name, dst, duration)
         await self.pusher.finish()
+        self._media_task = asyncio.create_task(self._end_media(duration))
         return {"segment": name, "duration": duration, "url": self.server.url(self.base_url, self.token, name)}
+
+    async def _end_media(self, duration: float) -> None:
+        """测试音 / 直链放完就让音箱停下、收回段文件。
+
+        以前推完就不管了：会话一直开着、段文件一直能拉，音箱开着循环播放时
+        会一遍遍重播（实测放完 40 分钟后音箱还是「正在播放」，每隔半分钟来拉一次）。
+        暂停着不算；放到头再多等 MEDIA_END_GRACE 秒才收。
+        """
+        try:
+            while not self._closed:
+                await asyncio.sleep(1.0)
+                p = self.pusher
+                if p is None or p.frozen_at is not None or not p.current or not p.started_at:
+                    continue
+                if time.time() - p.started_at >= p.current.duration + MEDIA_END_GRACE:
+                    break
+            if not self._closed:
+                log.info("[%s] 放完了（%.0f 秒），让音箱停下", self.speaker.get("name", ""), duration)
+                await self.stop(tell_speaker=True)
+        except asyncio.CancelledError:
+            pass
 
     # ------------------------------------------------ 收尾
     async def stop(self, tell_speaker: bool = True) -> None:
@@ -604,6 +628,9 @@ class StreamSession:
         self._closed = True
         self._paused = False
         self._cancel_interrupt()
+        if self._media_task and self._media_task is not asyncio.current_task():
+            self._media_task.cancel()
+        self._media_task = None
         self._gate.set()          # 放开可能还在等的拉流进程，好让它自己结束
         if self._resume_task:
             self._resume_task.cancel()
