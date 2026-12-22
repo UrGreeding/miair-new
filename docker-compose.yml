@@ -8,13 +8,7 @@ services:
     # ---------- 方式 A（默认）：本地构建 ----------
     build:
       context: .
-      args:
-        # 默认从源码编译 shairport-sync（多花 2~3 分钟），换来三样东西：
-        # 1) 确保 stdout 后端存在（发行版包不一定带）
-        # 2) 型号补丁：AirPlay 广播报音箱真实型号（Xiaomi L15A），不再是 ShairportSync
-        # 3) 内置 mDNS 兜底：容器里 avahi 起不来时自动退回内置实现，AirPlay 仍能广播
-        # 想省时间用回发行版包：.env 里写 BUILD_SHAIRPORT=0
-        BUILD_SHAIRPORT: ${BUILD_SHAIRPORT:-1}
+      # 两段式构建：shairport-sync 和精简 ffmpeg 都从源码编（见 Dockerfile 开头）
     # ---------- 方式 B：直接拉 GitHub 出的镜像 ----------
     # 把 image 换成 GHCR 地址，并把上面整个 build: 块注释掉：
     #   image: ghcr.io/ranqingwen/miair-new:latest
@@ -89,7 +83,7 @@ services:
       # 容器内的 avahi 抢不到 5353，shairport 会连不上 mDNS 而反复重启。
       # 把宿主的 D-Bus 挂进来，容器里的 shairport 直接复用宿主的 avahi：
       # - /run/dbus:/run/dbus
-      # （另一种办法是 BUILD_SHAIRPORT=1 重建，镜像里带内置 mDNS 兜底）
+      # （镜像里的 shairport-sync 带内置 mDNS 兜底，avahi 起不来也能广播）
 
     logging:
       driver: json-file
