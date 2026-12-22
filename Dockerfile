@@ -88,8 +88,11 @@ RUN ldconfig \
     && ! ldd /usr/local/bin/ffmpeg /usr/local/bin/shairport-sync | grep 'not found' \
     && ffmpeg -hide_banner -loglevel error -f lavfi -i sine=frequency=440:duration=1:sample_rate=44100 \
         -ac 2 -c:a libmp3lame -b:a 160k -f mp3 /tmp/t.mp3 \
-    && ffmpeg -hide_banner -loglevel error -i /tmp/t.mp3 -vn -f s16le -ar 44100 -ac 2 - > /dev/null \
-    && rm -f /tmp/t.mp3 \
+    && { ffmpeg -hide_banner -loglevel debug -i /tmp/t.mp3 -vn -f s16le -ar 44100 -ac 2 - > /tmp/t.raw 2>/tmp/dbg.txt \
+         || { grep -v "^\[.*stream_.*\] *$" /tmp/dbg.txt | tail -60; ffmpeg -hide_banner -muxers 2>&1 | tail -8; ffmpeg -hide_banner -filters 2>&1 | tail -12; exit 1; }; } \
+    && ffmpeg -hide_banner -loglevel error -nostdin -f s16le -ar 44100 -ac 2 -i pipe:0 -c:a libmp3lame -b:a 160k \
+        -write_xing 0 -id3v2_version 0 -f mp3 pipe:1 < /tmp/t.raw | head -c 4000 | wc -c | grep -qv '^0$' \
+    && rm -f /tmp/t.mp3 /tmp/t.raw /tmp/dbg.txt \
     && shairport-sync -V \
     && python -c "import fastapi, aiohttp, uvicorn, uvloop, httptools, miservice, cryptography"
 
