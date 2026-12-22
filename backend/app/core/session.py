@@ -43,6 +43,11 @@ WATCH_INTERVAL = 0.4      # 看门狗轮询间隔
 NATIVE_VERIFY_DELAY = 0.35  # 下发暂停/播放后等多久再问音箱「你到底动没动」
 MEDIA_END_GRACE = 3.0     # 测试音 / 直链放完后再等几秒才收尾（音箱缓冲、起播慢一点也不会被掐掉）
 
+# 不认原生暂停指令的音箱（device_id）。进程内记住，跨会话有效：
+# 这类音箱暂停只能「停止 + 重推」，一次要断好几秒，所以断流不能再按短阈值判，
+# 也不必每次先白喊两遍 pause。（LX05 就是这样，手机 Wi-Fi 一抖 0.9s 就被停掉重推）
+NATIVE_PAUSE_UNSUPPORTED: set[str] = set()
+
 
 def detect_host() -> str:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -222,7 +227,7 @@ class StreamSession:
                     continue
                 # 一个字节都不来，比「持续送静音」更确定是暂停，可以判得更早；
                 # 原生暂停下误判几乎无代价（停一下再原样接着放），所以放心用短阈值。
-                if self.cfg.pause_native:
+                if self.cfg.pause_native and self.speaker.get("device_id") not in NATIVE_PAUSE_UNSUPPORTED:
                     limit = min(limit, max(0.3, self.cfg.pause_idle_sec))
                 idle = time.time() - self._last_data_at
                 if idle >= limit:
@@ -406,6 +411,8 @@ class StreamSession:
         if not self.cfg.pause_native or not self.pusher:
             return None
         dev = self.speaker["device_id"]
+        if dev in NATIVE_PAUSE_UNSUPPORTED:
+            return None
         for _ in range(2):
             try:
                 await self.xiaomi.pause(dev)
@@ -428,7 +435,9 @@ class StreamSession:
                 spoken = min(max(0.0, float(pos)), cur.duration)
                 self.pusher.frozen_at = spoken if abs(spoken - ours) <= 2.0 else ours
             return self.pusher.position
-        log.info("[%s] 音箱没理会暂停指令，改用停止 + 重推", self.speaker.get("name", ""))
+        NATIVE_PAUSE_UNSUPPORTED.add(dev)
+        log.info("[%s] 音箱没理会暂停指令，改用停止 + 重推；以后断流按 %.1fs 判、不再试原生暂停",
+                 self.speaker.get("name", ""), self.cfg.pause_silence_sec)
         return None
 
     async def _native_resume(self, pos: float) -> bool:

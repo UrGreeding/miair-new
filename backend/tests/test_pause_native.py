@@ -5,6 +5,7 @@
   · 恢复：发 play 从原位继续，不重新下载、不生成续播段
   · 不认 pause 的音箱：两次确认后自动退回「停止 + 裁剪重推」
   · 断流阈值：原生暂停可用时用更短的 MIAIR_PAUSE_IDLE_SEC
+  · 不认 pause 的音箱学到之后：短断流（1s）不再暂停，长断流才停，且不再白喊 pause
 """
 
 import asyncio
@@ -20,7 +21,7 @@ import aiohttp
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.fileserver import FileStreamServer  # noqa: E402
-from app.core.session import StreamSession  # noqa: E402
+from app.core.session import NATIVE_PAUSE_UNSUPPORTED, StreamSession  # noqa: E402
 
 
 def tone(seconds: float, freq: float = 440.0, rate: int = 44100, ch: int = 2) -> bytes:
@@ -113,6 +114,7 @@ async def make_env(obey: bool, report_position: bool = True,
     import shutil
 
     shutil.rmtree(cfg.data_dir, ignore_errors=True)
+    NATIVE_PAUSE_UNSUPPORTED.clear()   # 每个用例都用 dev1，别让上一个用例学到的结论带过来
     server = FileStreamServer("127.0.0.1", 0)
     await server.start()
     server.port = server._runner.addresses[0][1]
@@ -146,6 +148,14 @@ async def wait_state(sess, pred, timeout: float = 5.0) -> dict:
     return st
 
 
+async def wait_plays(fake, n: int = 1, timeout: float = 12.0) -> None:
+    """等首段真的推出去。慢机器（.10 的 ARM）上编码器起步要好几秒，固定睡 0.3s 不够。"""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + timeout
+    while len(fake.plays) < n and loop.time() < end:
+        await asyncio.sleep(0.05)
+
+
 async def teardown(cfg, server, fake, sess):
     import shutil
 
@@ -166,7 +176,7 @@ async def case_obey() -> bool:
         ok = ok and bool(cond)
 
     await feed_for(sess, 4.0)
-    await asyncio.sleep(0.3)
+    await wait_plays(fake)
     check("首段已下发", len(fake.plays) >= 1, f"{len(fake.plays)} 段")
 
     # 断流 -> 应走原生暂停（确认要两轮，等状态而不是固定睡）
@@ -215,7 +225,7 @@ async def case_ignore() -> bool:
         ok = ok and bool(cond)
 
     await feed_for(sess, 5.5)
-    await asyncio.sleep(0.3)
+    await wait_plays(fake)
     check("首段已下发", len(fake.plays) >= 1, f"{len(fake.plays)} 段")
 
     st = await wait_state(sess, lambda s: s["paused"] and s["pause_mode"])
@@ -251,7 +261,7 @@ async def case_no_position() -> bool:
         ok = ok and bool(cond)
 
     await feed_for(sess, 5.0)
-    await asyncio.sleep(0.3)
+    await wait_plays(fake)
     st = await wait_state(sess, lambda s: s["paused"] and s["pause_mode"])
     check("判定为暂停", st["paused"], st["pause_reason"])
     check("仍走原生暂停", st["pause_mode"] == "native", str(st["pause_mode"]))
@@ -262,11 +272,51 @@ async def case_no_position() -> bool:
     return ok
 
 
+async def case_learned_unsupported() -> bool:
+    print("\n[4] 学到音箱不认 pause 之后：短断流不停，长断流才停")
+    cfg, server, fake, sess = await make_env(obey=False)
+    ok = True
+
+    def check(name, cond, extra=""):
+        nonlocal ok
+        print(("  PASS  " if cond else "  FAIL  ") + name + (f"  [{extra}]" if extra else ""))
+        ok = ok and bool(cond)
+
+    await feed_for(sess, 4.0)
+    await wait_plays(fake)
+    check("首段已下发", len(fake.plays) >= 1, f"{len(fake.plays)} 段")
+    # 第一次断流：还不知道它不认，照旧先试原生暂停，失败后退回停止并记住
+    st = await wait_state(sess, lambda s: s["paused"] and s["pause_mode"])
+    check("第一次断流判为暂停", st["paused"], st["pause_reason"])
+    check("学到了不认 pause", "dev1" in NATIVE_PAUSE_UNSUPPORTED)
+    await sess.resume(reason="测试恢复")
+    pauses, stops = fake.pauses, fake.stops
+
+    # 手机 Wi-Fi 抖一下：持续送音频，中间断 1 秒（家里日志里真实的是 0.9~1.1s）
+    await feed_for(sess, 1.5)
+    await asyncio.sleep(1.0)
+    await feed_for(sess, 0.5)
+    st = sess.status()
+    check("断流 1 秒不再暂停", not st["paused"], st["pause_reason"] or st["state"])
+    check("没有再 stop 音箱", fake.stops == stops, f"stops {stops} -> {fake.stops}")
+
+    # 真暂停（手机按了暂停，一直不送）：超过 pause_silence_sec 才停，且不再白喊 pause
+    st = await wait_state(sess, lambda s: s["paused"] and s["pause_mode"], timeout=6)
+    check("长断流仍会暂停", st["paused"], st["pause_reason"])
+    check("直接走停止方案", st["pause_mode"] == "stop", str(st["pause_mode"]))
+    check("没有再白喊 pause", fake.pauses == pauses, f"pauses {pauses} -> {fake.pauses}")
+
+    await teardown(cfg, server, fake, sess)
+    print("  小计:", "通过" if ok else "有失败项")
+    return ok
+
+
 async def main() -> int:
     a = await case_obey()
     b = await case_ignore()
     c = await case_no_position()
-    allok = a and b and c
+    d = await case_learned_unsupported()
+    allok = a and b and c and d
     print("\n结果:", "全部通过" if allok else "有失败项")
     return 0 if allok else 1
 
