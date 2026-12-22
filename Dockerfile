@@ -46,7 +46,7 @@ RUN git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFm
 
 RUN git clone --depth 1 --branch "$SHAIRPORT_REF" https://github.com/mikebrady/shairport-sync.git /src/sps \
     && cd /src/sps \
-    && sed -i 's|config.model = strdup("ShairportSync");|config.model = strdup(getenv("SHAIRPORT_MODEL") ? getenv("SHAIRPORT_MODEL") : "ShairportSync");|' shairport.c \
+    && sed -i 's|config.model = x\?strdup("ShairportSync");|config.model = strdup(getenv("SHAIRPORT_MODEL") ? getenv("SHAIRPORT_MODEL") : "ShairportSync");|' shairport.c \
     && grep -q 'SHAIRPORT_MODEL' shairport.c \
     && autoreconf -fi \
     && ./configure --prefix=/usr/local --with-stdout --with-avahi --with-tinysvcmdns --with-ssl=openssl --with-soxr --with-ffmpeg \
